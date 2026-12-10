@@ -148,7 +148,9 @@ def _csv_cola(cola, umbrales, modo: str, fecha: datetime) -> bytes:
     con_verdad = any(it.verdad for it in cola)
 
     w.writerow(["RXTórax · Cola de estudios priorizada por urgencia"])
-    w.writerow(["Generado", f"{fecha:%d/%m/%Y %H:%M}"])
+    # Como texto ("a las ... h"): si no, Excel lo convierte en fecha y muestra ##### en
+    # una columna angosta.
+    w.writerow(["Generado", f"{fecha:%d/%m/%Y} a las {fecha:%H:%M} h"])
     w.writerow(["Análisis", modo])
     w.writerow(["Estudios", len(cola), "Prioridad alta", n["alta"],
                 "Prioridad media", n["media"], "Prioridad baja", n["baja"]])
