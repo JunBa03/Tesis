@@ -30,7 +30,7 @@ def proveedor(clave, modelo_cfg=None):
         # Groq. Si el modelo configurado es de xAI (empieza con "grok"), lo ignoramos:
         # es un resto de plantilla y no existe en Groq. Usamos el default de Groq.
         if not m or m.startswith("grok"):
-            m = "llama-3.3-70b-versatile"
+            m = "openai/gpt-oss-120b"
         return ("https://api.groq.com/openai/v1/chat/completions", m)
     # xAI/Grok. Si el modelo configurado es de otro proveedor, usamos el default de xAI.
     if not m or m.startswith(("llama", "mixtral", "gemma", "openai/", "qwen")):
@@ -115,6 +115,9 @@ def responder(mensajes, contexto, clave, modelo, url, timeout=30) -> str:
             *mensajes,
         ],
     }
+    if modelo.startswith("openai/gpt-oss"):
+        # Modelo con razonamiento: el nivel bajo alcanza para explicar y responde más rápido.
+        payload["reasoning_effort"] = "low"
     r = requests.post(url, json=payload, timeout=timeout, headers={
         "Authorization": f"Bearer {clave}", "Content-Type": "application/json"})
     if r.status_code >= 400:
