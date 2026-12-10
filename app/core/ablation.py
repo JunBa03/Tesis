@@ -71,7 +71,7 @@ class Ensemble:
     def dispersion(self, obs: str) -> float:
         """Desviación estándar de las probabilidades de los modelos para una observación.
 
-        Es una medida de incertidumbre del propio sistema: si las seis configuraciones
+        Es una medida de incertidumbre del propio sistema: si las siete configuraciones
         coinciden, la dispersión es baja y la respuesta es firme; si discrepan, la
         dispersión es alta y conviene tomar la predicción con cautela. 
         """

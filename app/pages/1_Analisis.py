@@ -2,7 +2,7 @@
 
 El diseño sigue la convención de una estación de lectura radiológica: la imagen ocupa el
 lugar principal a la izquierda y el informe estructurado va a la derecha. El sistema
-procesa la radiografía con las seis configuraciones a la vez y entrega una sola
+procesa la radiografía con las siete configuraciones a la vez y entrega una sola
 respuesta (el hallazgo más probable y un mapa de calor combinado). No hay panel de
 configuración: la lectura es del conjunto, no de un modelo elegido a mano.
 """
@@ -298,7 +298,7 @@ with col_informe:
         rest = [o for o, _ in pred.ordenadas() if o not in COMPETITION_TASKS]
         components.panel_observaciones(pred, "Resto de las observaciones", rest, verdad)
     st.markdown(
-        '<div class="meta">Probabilidad combinada (promedio de los seis modelos). La barra '
+        '<div class="meta">Probabilidad combinada (promedio de los siete modelos). La barra '
         'se pinta en ámbar cuando supera el umbral calibrado de esa patología; por debajo '
         'del umbral no es un hallazgo. La concordancia mide el acuerdo entre modelos.</div>',
         unsafe_allow_html=True)

@@ -120,8 +120,8 @@ class Clasificador:
         # dependen de la carpeta results/ ni del dataset.
         self.umbrales = umbrales or ckpt.get("umbrales", {}) or {}
 
-        # pretrained=False: los pesos vienen del checkpoint, no de ImageNet. Bajarlos
-        # sería descargar 30 MB al pedo y romper la demo si no hay internet.
+        # pretrained=False: los pesos vienen del checkpoint, no de ImageNet. Descargarlos
+        # sería innecesario y haría fallar la aplicación sin conexión.
         self.modelo = MultiLabelClassifier(
             backbone=self.backbone,
             pretrained=False,

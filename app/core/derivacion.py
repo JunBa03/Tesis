@@ -13,7 +13,7 @@ herramientas) el sistema clasifica cada estudio en tres estados:
 Este comportamiento (''saber cuándo no sabe'' y abstenerse) es la *selective
 prediction* que la literatura señala como frontera y que casi ningún producto comercial
 implementa. Solo es válido si la confianza está bien fundada, y acá se apoya en el
-desacuerdo entre las seis configuraciones del ensemble.
+desacuerdo entre las siete configuraciones del ensemble.
 """
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def evaluar(ensemble, senaladas, considerar,
     probabilidad mínima para que una observación cuente como indecisa: una patología con
     probabilidad muy baja, aunque quede cerca de un umbral bajo, no es motivo para derivar
     (no es un candidato real). Sin ese piso el sistema derivaba casi siempre, porque
-    con catorce observaciones y seis modelos casi siempre hay alguna en zona ambigua.
+    con catorce observaciones y siete modelos casi siempre hay alguna en zona ambigua.
     """
     marcadas = {o for o, _ in senaladas}
 
