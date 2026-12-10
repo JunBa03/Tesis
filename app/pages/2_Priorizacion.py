@@ -13,6 +13,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 
+import csv
+import io
+from datetime import datetime
+
 from PIL import Image
 
 from app.ui import theme, loaders, components, entrada
@@ -20,7 +24,7 @@ from app.core import registry, triage, dicom, ablation
 
 import streamlit as st
 
-from src.data.labels import COMPETITION_TASKS
+from src.data.labels import COMPETITION_TASKS, OBSERVATIONS
 
 theme.aplicar("Priorización de cola — RXTórax", sidebar="expanded")
 theme.encabezado("Priorización · cola de estudios por urgencia")
@@ -120,6 +124,66 @@ if st.session_state.get("_cola_clave") != clave:
 cola = st.session_state["_cola_items"]
 umbrales_activos = st.session_state["_cola_umbrales"]
 
+# ------------------------------------------------------------------ exportación
+# Observaciones patológicas que se informan (sin "Sin hallazgos" ni "Dispositivos").
+_PATOLOGICAS = [o for o in OBSERVATIONS if o not in ("No Finding", "Support Devices")]
+
+
+def _pct(p: float) -> str:
+    """Porcentaje con coma decimal, como lo espera Excel en español."""
+    return f"{p * 100:.1f}".replace(".", ",")
+
+
+def _csv_cola(cola, umbrales, modo: str, fecha: datetime) -> bytes:
+    """Cola priorizada en CSV legible: encabezado con contexto y una fila por estudio.
+
+    Usa punto y coma como separador y UTF-8 con BOM, para que Excel en español la abra
+    directamente en columnas y con los acentos correctos.
+    """
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";", lineterminator="\r\n")
+    n = {"alta": 0, "media": 0, "baja": 0}
+    for it in cola:
+        n[it.nivel] += 1
+    con_verdad = any(it.verdad for it in cola)
+
+    w.writerow(["RXTórax · Cola de estudios priorizada por urgencia"])
+    w.writerow(["Generado", f"{fecha:%d/%m/%Y %H:%M}"])
+    w.writerow(["Análisis", modo])
+    w.writerow(["Estudios", len(cola), "Prioridad alta", n["alta"],
+                "Prioridad media", n["media"], "Prioridad baja", n["baja"]])
+    w.writerow(["Criterio", "Urgencia de 0 a 100: el mayor valor de probabilidad por gravedad "
+                "clínica entre las patologías. Alta: 60 o más; media: 30 a 59; "
+                "baja: menos de 30."])
+    w.writerow(["Aviso", "Herramienta de asistencia para ordenar la lectura. No emite "
+                "diagnósticos: cada estudio debe ser informado por un profesional."])
+    w.writerow([])
+
+    encabezado = ["Orden de lectura", "Estudio", "Prioridad", "Urgencia (0-100)",
+                  "Motivo principal", "Probabilidad del motivo (%)",
+                  "Hallazgos sobre el umbral"]
+    encabezado += [f"{registry.es(o)} (%)" for o in COMPETITION_TASKS]
+    if con_verdad:
+        encabezado.append("Etiqueta de radiólogos (conjunto oficial)")
+    w.writerow(encabezado)
+
+    for i, it in enumerate(cola, 1):
+        sobre = sorted((o for o in _PATOLOGICAS
+                        if it.probabilidades.get(o, 0.0) >= umbrales.get(o, 0.5)),
+                       key=lambda o: it.probabilidades[o], reverse=True)
+        hallazgos = " | ".join(f"{registry.es(o)} {_pct(it.probabilidades[o])} %"
+                               for o in sobre) or "Ninguno"
+        fila = [i, it.nombre, it.nivel.capitalize(), f"{it.urgencia:.0f}",
+                registry.es(it.motivo), _pct(it.prob_motivo), hallazgos]
+        fila += [_pct(it.probabilidades.get(o, 0.0)) for o in COMPETITION_TASKS]
+        if con_verdad:
+            positivas = [registry.es(o) for o, v in (it.verdad or {}).items()
+                         if v == 1 and o in _PATOLOGICAS]
+            fila.append(" | ".join(positivas) or "Sin patologías")
+        w.writerow(fila)
+    return ("\ufeff" + buf.getvalue()).encode("utf-8")
+
+
 # ------------------------------------------------------------------ resumen + filtro
 n = {"alta": 0, "media": 0, "baja": 0}
 for it in cola:
@@ -139,12 +203,11 @@ with dcol:
     # Espaciador que iguala la altura del rótulo "Mostrar", para que el botón quede
     # alineado con el recuadro del filtro de la izquierda y no arriba con la etiqueta.
     st.markdown('<div style="height:28px"></div>', unsafe_allow_html=True)
-    filas_csv = "nombre,urgencia,nivel,motivo,prob_motivo\n" + "\n".join(
-        f'{it.nombre},{it.urgencia:.0f},{it.nivel},{registry.es(it.motivo)},'
-        f'{it.prob_motivo:.3f}' for it in cola)
-    st.download_button("Descargar cola (CSV)", data=filas_csv,
-                       file_name="cola_priorizada.csv", mime="text/csv",
-                       use_container_width=True)
+    ahora = datetime.now()
+    st.download_button("Descargar cola (CSV)",
+                       data=_csv_cola(cola, umbrales_activos, etiqueta_modo, ahora),
+                       file_name=f"RXTorax_cola_priorizada_{ahora:%Y-%m-%d_%H%M}.csv",
+                       mime="text/csv", use_container_width=True)
 
 st.caption(f"Cola ordenada por urgencia · {etiqueta_modo}")
 st.write("")
