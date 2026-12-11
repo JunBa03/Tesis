@@ -58,8 +58,6 @@ else:
     _pesos = loaders.config_ensemble().get("pesos")
     etiqueta_modo = f"conjunto ({len(_clasificadores)} modelos combinados)"
     clave_modo = "conjunto"
-mostrar_verdad = st.sidebar.checkbox("Mostrar etiquetas de radiólogos", value=True,
-                                     help="Solo disponible para los ejemplos oficiales.")
 
 # ------------------------------------------------------------------ origen de estudios
 ejemplos = loaders.ejemplos()
@@ -91,8 +89,9 @@ if origen == "Subir estudios":
         st.info("Subí una o varias radiografías para armar la cola priorizada.")
         st.stop()
 else:
+    # Sin etiquetas de radiólogos: la cola muestra solo la lectura del sistema.
     estudios = [{"nombre": e["nombre"], "imagen": Image.open(e["ruta"]),
-                 "verdad": e.get("verdad")} for e in ejemplos]
+                 "verdad": None} for e in ejemplos]
 
 # ------------------------------------------------------------------ construir la cola
 # Se cachea en la sesión por (origen, modo, estudios) para no recalcular al filtrar.
@@ -246,8 +245,7 @@ for it in cola:
                 umbral = staticmethod(lambda o: umbrales_activos.get(o, 0.5))
             orden = sorted(COMPETITION_TASKS,
                            key=lambda o: it.probabilidades.get(o, 0), reverse=True)
-            verdad = it.verdad if mostrar_verdad else None
-            components.panel_observaciones(_P(), "Patologías del benchmark", orden, verdad)
+            components.panel_observaciones(_P(), "Patologías del benchmark", orden)
 
 if not visibles:
     st.info("Ningún estudio en los niveles seleccionados.")

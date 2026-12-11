@@ -148,14 +148,21 @@ with visor:
     clave = hash(imagen.convert("L").resize((64, 64)).tobytes())
     if st.session_state.get("_torax_clave") != clave:
         with st.spinner("Segmentando el tórax…"):
-            st.session_state["_torax_mascara"] = anatomia.mascara_torax(imagen)
+            estr = anatomia.estructuras(imagen)
+            st.session_state["_torax_estr"] = estr
+            st.session_state["_torax_mascara"] = anatomia.mascara_torax(imagen, estr=estr)
         st.session_state["_torax_clave"] = clave
     mascara_torax = st.session_state.get("_torax_mascara")
+    estr = st.session_state.get("_torax_estr")
 
     zona = None
     if seleccion:
         with st.spinner("Generando el mapa de calor…"):
-            cam = overlay.unir_mapas([g_mapa.generar(imagen, obs) for obs in seleccion])
+            # Cada patología se acota a su región anatómica (corazón, bases, pulmones).
+            cam = overlay.unir_mapas([
+                anatomia.acotar(g_mapa.generar(imagen, obs),
+                                anatomia.region(estr, obs, mascara_torax))
+                for obs in seleccion])
             vista = overlay.superponer(imagen, cam, alpha=alpha, lado=680,
                                        mascara=mascara_torax)
             if mascara_torax is not None:
@@ -285,12 +292,9 @@ with col_informe:
 
     resumen = incertidumbre.resumen_clinico(pred, senaladas)
 
-    # La comparación con las etiquetas de radiólogos solo existe para ejemplos oficiales.
-    if verdad_ejemplo is not None:
-        ver_verdad = st.checkbox("Mostrar etiquetas de radiólogos en el detalle", value=True)
-        verdad = verdad_ejemplo if ver_verdad else None
-    else:
-        verdad = None
+    # Las etiquetas de los radiólogos no se muestran: la pantalla presenta la lectura del
+    # sistema, no su evaluación contra el conjunto oficial.
+    verdad = None
 
     orden_bench = [o for o, _ in pred.ordenadas(solo_benchmark=True)]
     components.panel_observaciones(pred, "Patologías del benchmark", orden_bench, verdad)

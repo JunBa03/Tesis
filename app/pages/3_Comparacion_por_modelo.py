@@ -38,7 +38,7 @@ if len(disponibles) < 2:
 # --- elegir imagen (selector compartido: persiste entre páginas)
 sel_col, _ = st.columns([1.3, 1], gap="large")
 with sel_col:
-    imagen, verdad, _nombre = entrada.elegir_imagen()
+    imagen, _verdad, _nombre = entrada.elegir_imagen()
 
 if imagen is None:
     st.info("Elegí un ejemplo o subí una radiografía.")
@@ -54,9 +54,12 @@ with st.spinner(f"Evaluando con {len(clasificadores)} configuraciones…"):
 clave = hash(imagen.convert("L").resize((64, 64)).tobytes())
 if st.session_state.get("_torax_clave_cmp") != clave:
     with st.spinner("Segmentando el tórax…"):
-        st.session_state["_torax_mascara_cmp"] = anatomia.mascara_torax(imagen)
+        _estr = anatomia.estructuras(imagen)
+        st.session_state["_torax_estr_cmp"] = _estr
+        st.session_state["_torax_mascara_cmp"] = anatomia.mascara_torax(imagen, estr=_estr)
     st.session_state["_torax_clave_cmp"] = clave
 mascara_torax = st.session_state.get("_torax_mascara_cmp")
+estr = st.session_state.get("_torax_estr_cmp")
 
 # --- radiografía centrada + selector de observación (por defecto, la más probable)
 col_img, col_obs = st.columns([1.3, 1], gap="large")
@@ -70,9 +73,6 @@ with col_obs:
                        index=OBSERVATIONS.index(default), format_func=registry.es,
                        help="Por defecto, la patología del benchmark más probable en esta "
                             "imagen.")
-    if verdad is not None and verdad.get(obs) in (0.0, 1.0):
-        marca = "positivo" if verdad[obs] == 1.0 else "negativo"
-        st.caption(f"Etiqueta de los radiólogos para {registry.es(obs)}: **{marca}**.")
 
 # --- efecto por eje: tres columnas a lo ancho
 st.markdown("#### Efecto por eje")
@@ -101,9 +101,16 @@ for col, (eje, filas) in zip(cols_eje, por_eje.items()):
 st.divider()
 st.subheader(f"Mapa de calor por modelo · {registry.es(obs)}")
 st.markdown(
-    '<div class="meta">Dónde mira cada configuración para esta observación. Permite '
-    'ver que dos modelos pueden llegar a una probabilidad parecida atendiendo a zonas '
-    'distintas, o coincidir en la región relevante.</div>', unsafe_allow_html=True)
+    '<div class="meta">Dónde mira cada configuración para esta observación, dentro de la '
+    'región anatómica donde se manifiesta (por ejemplo, el corazón para la cardiomegalia o '
+    'las bases pulmonares para el derrame). Solo se pinta en los modelos que la detectan, '
+    'es decir, que superan su umbral; en los demás se muestra la radiografía sin mapa.'
+    '</div>', unsafe_allow_html=True)
+
+# Umbral con el que se decide si cada modelo "detecta" la observación: el de operación
+# del sistema si existe (el mismo que usa la concordancia), si no el del propio modelo.
+_umbrales_op = loaders.config_ensemble().get("umbrales_operacion") or {}
+_region = anatomia.region(estr, obs, mascara_torax)
 
 por_fila = 3
 items = list(gradcams.items())
@@ -112,14 +119,21 @@ for inicio in range(0, len(items), por_fila):
     cols = st.columns(por_fila)
     for col, (eid, g) in zip(cols, fila):
         exp = registry.info(eid)
-        with st.spinner(f"{eid}…"):
-            cam = g.generar(imagen, obs)
-            vista = overlay.superponer(imagen, cam, alpha=0.5, lado=320,
-                                       mascara=mascara_torax)
         p = predicciones[eid].probabilidades.get(obs, 0.0)
+        u = float(_umbrales_op.get(obs, predicciones[eid].umbral(obs)))
+        detecta = p >= u
+        if detecta:
+            with st.spinner(f"{eid}…"):
+                cam = anatomia.acotar(g.generar(imagen, obs), _region)
+                vista = overlay.superponer(imagen, cam, alpha=0.5, lado=320,
+                                           mascara=mascara_torax)
+        else:
+            vista = overlay.escala_grises(imagen, lado=320)
         col.markdown(components.chip(eid, exp.color) +
                      f' <b>{exp.nombre}</b> · {p:.3f}', unsafe_allow_html=True)
         col.image(vista, use_container_width=True)
+        if not detecta:
+            col.caption(f"No la detecta (por debajo de su umbral, {u:.3f}).")
 
 # --- tabla resumen: todas las patologías del benchmark x configuración
 st.divider()
